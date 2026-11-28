@@ -57,22 +57,29 @@ public final class ParkingResource {
         }
     }
 
-    public record ParkingResponse(String vehicleReg, Instant timeIn) {
+    public record ParkingResponse(String vehicleReg, Instant timeIn, String ticketId) {
         public static ParkingResponse fromDomain(ParkingCheckInUseCase.ParkingCheckResponse response) {
-            return new ParkingResponse(response.vehicleReg().number(), response.timeIn());
+            return new ParkingResponse(response.vehicleReg().number(), response.timeIn(), response.ticketId().value());
         }
     }
 
     @PostMapping("/parking/bill")
     public ResponseEntity<?> parkingBill(@Valid @RequestBody ParkingCheckOutRequest request) {
-        return parkingCheckOutUseCase.execute(request.toDomain())
+        return parkingCheckOutUseCase.execute(request.registration(), request.ticket())
                 .<ResponseEntity<?>>map(domain -> ResponseEntity.ok(fromDomain(domain)))
-                .orElseGet(() -> problem(HttpStatus.NOT_FOUND, "No active parking session found for this vehicle"));
+                .orElseGet(() -> problem(HttpStatus.NOT_FOUND, "No active parking session found for this vehicle and ticket"));
     }
 
-    public record ParkingCheckOutRequest(@NotBlank(message = "vehicleReg is required") String vehicleReg) {
-        public RegistrationNumber toDomain() {
+    public record ParkingCheckOutRequest(
+            @NotBlank(message = "vehicleReg is required") String vehicleReg,
+            @NotBlank(message = "ticketId is required") String ticketId) {
+
+        public RegistrationNumber registration() {
             return new RegistrationNumber(vehicleReg);
+        }
+
+        public TicketId ticket() {
+            return new TicketId(ticketId);
         }
     }
 

@@ -53,8 +53,8 @@ class CarParkConcurrencyTest {
             runConcurrently(16, i -> {
                 final var reg = new RegistrationNumber("REG " + i);
                 for (int n = 0; n < 200; n++) {
-                    if (carPark.checkIn(Vehicle.small(reg), NOW) instanceof CheckInResult.Parked) {
-                        carPark.checkOut(reg, NOW.plusSeconds(1));
+                    if (carPark.checkIn(Vehicle.small(reg), NOW) instanceof CheckInResult.Parked parked) {
+                        carPark.checkOut(reg, parked.ticket().id(), NOW.plusSeconds(1));
                     }
                 }
                 return true;

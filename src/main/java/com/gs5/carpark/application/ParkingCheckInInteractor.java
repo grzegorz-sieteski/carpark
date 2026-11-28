@@ -23,7 +23,7 @@ public final class ParkingCheckInInteractor implements ParkingCheckInUseCase {
     public Outcome execute(Vehicle vehicle) {
         return switch (carPark.checkIn(vehicle, Instant.now(clock))) {
             case CheckInResult.Parked parked -> new Outcome.Parked(
-                    new ParkingCheckResponse(parked.ticket().registrationNumber(), parked.ticket().enterTime()));
+                    new ParkingCheckResponse(parked.ticket().registrationNumber(), parked.ticket().enterTime(), parked.ticket().id()));
             case CheckInResult.Refused refused -> new Outcome.Refused(refused.reason());
         };
     }

@@ -18,8 +18,8 @@ public final class CheckOutInteractor implements ParkingCheckOutUseCase {
     }
 
     @Override
-    public Optional<ParkingCheckOutResponse> execute(RegistrationNumber registrationNumber) {
-        return carPark.checkOut(registrationNumber, Instant.now(clock))
+    public Optional<ParkingCheckOutResponse> execute(RegistrationNumber registrationNumber, TicketId ticketId) {
+        return carPark.checkOut(registrationNumber, ticketId, Instant.now(clock))
                 .map(ParkingCheckOutResponse::new);
     }
 }
