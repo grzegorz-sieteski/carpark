@@ -6,9 +6,10 @@ import java.util.Objects;
 /**
  * A vehicle occupying a space since {@code startTime}.
  */
-public record ParkingSession(Vehicle vehicle, Space space, Instant startTime) {
+public record ParkingSession(TicketId ticketId, Vehicle vehicle, Space space, Instant startTime) {
 
     public ParkingSession {
+        Objects.requireNonNull(ticketId, "Ticket id must not be null");
         Objects.requireNonNull(vehicle, "Vehicle must not be null");
         Objects.requireNonNull(space, "Space must not be null");
         Objects.requireNonNull(startTime, "Start time must not be null");
@@ -19,7 +20,7 @@ public record ParkingSession(Vehicle vehicle, Space space, Instant startTime) {
     }
 
     Ticket ticket() {
-        return new Ticket(space, registrationNumber(), startTime);
+        return new Ticket(ticketId, space, registrationNumber(), startTime);
     }
 
     /**

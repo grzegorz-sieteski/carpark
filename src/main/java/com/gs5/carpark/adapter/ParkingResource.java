@@ -41,9 +41,11 @@ public final class ParkingResource {
 
     @PostMapping("/parking")
     public ResponseEntity<?> parking(@Valid @RequestBody ParkingRequest request) {
-        return parkingCheckInUseCase.execute(request.toDomain())
-                .<ResponseEntity<?>>map(domain -> ResponseEntity.ok(fromDomain(domain)))
-                .orElseGet(() -> problem(HttpStatus.CONFLICT, "No free space or vehicle already parked"));
+        return switch (parkingCheckInUseCase.execute(request.toDomain())) {
+            case ParkingCheckInUseCase.Outcome.Parked parked -> ResponseEntity.ok(fromDomain(parked.response()));
+            case ParkingCheckInUseCase.Outcome.Refused refused ->
+                    problem(HttpStatus.CONFLICT, refusalDetail(refused.reason()));
+        };
     }
 
     public record ParkingRequest(
@@ -55,22 +57,29 @@ public final class ParkingResource {
         }
     }
 
-    public record ParkingResponse(String vehicleReg, Instant timeIn) {
+    public record ParkingResponse(String vehicleReg, Instant timeIn, String ticketId) {
         public static ParkingResponse fromDomain(ParkingCheckInUseCase.ParkingCheckResponse response) {
-            return new ParkingResponse(response.vehicleReg().number(), response.timeIn());
+            return new ParkingResponse(response.vehicleReg().number(), response.timeIn(), response.ticketId().value());
         }
     }
 
     @PostMapping("/parking/bill")
     public ResponseEntity<?> parkingBill(@Valid @RequestBody ParkingCheckOutRequest request) {
-        return parkingCheckOutUseCase.execute(request.toDomain())
+        return parkingCheckOutUseCase.execute(request.registration(), request.ticket())
                 .<ResponseEntity<?>>map(domain -> ResponseEntity.ok(fromDomain(domain)))
-                .orElseGet(() -> problem(HttpStatus.NOT_FOUND, "No active parking session found for this vehicle"));
+                .orElseGet(() -> problem(HttpStatus.NOT_FOUND, "No active parking session found for this vehicle and ticket"));
     }
 
-    public record ParkingCheckOutRequest(@NotBlank(message = "vehicleReg is required") String vehicleReg) {
-        public RegistrationNumber toDomain() {
+    public record ParkingCheckOutRequest(
+            @NotBlank(message = "vehicleReg is required") String vehicleReg,
+            @NotBlank(message = "ticketId is required") String ticketId) {
+
+        public RegistrationNumber registration() {
             return new RegistrationNumber(vehicleReg);
+        }
+
+        public TicketId ticket() {
+            return new TicketId(ticketId);
         }
     }
 
@@ -82,6 +91,13 @@ public final class ParkingResource {
                     bill.timeIn(),
                     bill.timeOut());
         }
+    }
+
+    private static String refusalDetail(CheckInRefusal reason) {
+        return switch (reason) {
+            case CAR_PARK_FULL -> "Car park is full";
+            case ALREADY_PARKED -> "Vehicle is already parked";
+        };
     }
 
     private static ResponseEntity<ProblemDetail> problem(HttpStatus status, String detail) {

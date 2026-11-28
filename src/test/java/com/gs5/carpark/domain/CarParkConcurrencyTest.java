@@ -21,7 +21,7 @@ class CarParkConcurrencyTest {
     @Test
     void shouldAdmitExactlyCapacityWhenManyDistinctVehiclesArrive() throws Exception {
         final var successes = runConcurrently(64, i ->
-                carPark.checkIn(Vehicle.small(new RegistrationNumber("REG " + i)), NOW).isPresent());
+                carPark.checkIn(Vehicle.small(new RegistrationNumber("REG " + i)), NOW) instanceof CheckInResult.Parked);
 
         assertThat(successes).isEqualTo(2);
         assertThat(carPark.occupancy()).isEqualTo(new Occupancy(0, 2));
@@ -30,7 +30,7 @@ class CarParkConcurrencyTest {
     @Test
     void shouldAdmitSameRegistrationOnlyOnce() throws Exception {
         final var successes = runConcurrently(64, i ->
-                carPark.checkIn(Vehicle.small(new RegistrationNumber("LON 11111")), NOW).isPresent());
+                carPark.checkIn(Vehicle.small(new RegistrationNumber("LON 11111")), NOW) instanceof CheckInResult.Parked);
 
         assertThat(successes).isEqualTo(1);
         assertThat(carPark.occupancy()).isEqualTo(new Occupancy(1, 1));
@@ -53,8 +53,8 @@ class CarParkConcurrencyTest {
             runConcurrently(16, i -> {
                 final var reg = new RegistrationNumber("REG " + i);
                 for (int n = 0; n < 200; n++) {
-                    if (carPark.checkIn(Vehicle.small(reg), NOW).isPresent()) {
-                        carPark.checkOut(reg, NOW.plusSeconds(1));
+                    if (carPark.checkIn(Vehicle.small(reg), NOW) instanceof CheckInResult.Parked parked) {
+                        carPark.checkOut(reg, parked.ticket().id(), NOW.plusSeconds(1));
                     }
                 }
                 return true;

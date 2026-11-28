@@ -49,12 +49,12 @@ curl -X POST http://localhost:8080/parking \
 
 | Status | When |
 |---|---|
-| 200 | Vehicle parked, returns `vehicleReg` and `timeIn` |
+| 200 | Vehicle parked, returns `vehicleReg`, `timeIn` and the `ticketId` needed to check out |
 | 400 | `vehicleReg` is blank or `vehicleType` is not 1-3 |
-| 409 | No free space, or the vehicle is already parked |
+| 409 | `detail` is `Car park is full` or `Vehicle is already parked` |
 
 ```json
-{ "vehicleReg": "LON 11111", "timeIn": "2026-11-22T12:00:00Z" }
+{ "vehicleReg": "LON 11111", "timeIn": "2026-11-22T12:00:00Z", "ticketId": "3f0c8d1e-9b1a-4c52-8a54-2f6f2c1b7a10" }
 ```
 
 The registration number is returned in canonical form: upper case, with surrounding whitespace removed and runs of whitespace collapsed to a single space. `lon  11111` and `LON 11111` are the same vehicle, for check-in and check-out alike.
@@ -63,17 +63,19 @@ The registration number is returned in canonical form: upper case, with surround
 
 `POST /parking/bill`
 
+The `ticketId` returned at check-in is required: only the driver who holds it can check the vehicle out.
+
 ```bash
 curl -X POST http://localhost:8080/parking/bill \
   -H "Content-Type: application/json" \
-  -d '{"vehicleReg": "LON 11111"}'
+  -d '{"vehicleReg": "LON 11111", "ticketId": "3f0c8d1e-9b1a-4c52-8a54-2f6f2c1b7a10"}'
 ```
 
 | Status | When |
 |---|---|
 | 200 | Returns the bill |
-| 400 | `vehicleReg` is blank |
-| 404 | The vehicle is not parked |
+| 400 | `vehicleReg` or `ticketId` is blank |
+| 404 | The vehicle is not parked, or the `ticketId` does not match (the vehicle stays parked) |
 
 ```json
 {
@@ -128,8 +130,9 @@ The domain has no Spring dependencies.
 - **Responsibilities are split.** `CarPark` is the aggregate root and owns the lock and the invariants (one session per vehicle, one vehicle per space). `ParkingSpaces` manages the pool, `ParkingSession` closes and prices a stay (including the backwards-clock rule) and `Tariff` holds the pricing policy.
 - **State lives in memory.** It is lost on restart, and the service only works as a single instance.
 - **Thread safety.** All changes to `CarPark` go through one lock, and occupancy is read as a single snapshot, so concurrent requests cannot double-book a space or see an inconsistent count.
-- **Expected outcomes are values, not exceptions.** A full car park or an unknown vehicle comes back as an empty `Optional` and the controller turns it into 409 or 404.
+- **Expected outcomes are values, not exceptions.** A refused check-in is a `CheckInResult.Refused` and an unknown vehicle at check-out is an empty `Optional`; the controller turns them into 409 and 404.
 - **Validation happens twice.** The API rejects bad input with 400 before it reaches the domain. The domain guards its own invariants (non-blank registration, `TimeofUsed` rejects check-out earlier than check-in); if one of those fails, it is a bug and the service returns 500.
+- **Check-out needs the ticket.** `CarPark` issues a random `TicketId` per session and releases the vehicle only when it matches. A wrong ticket looks the same as an unknown vehicle (404), so nobody can probe which plates are parked.
 - **Backwards clock.** `ParkingSession` clamps a check-out time earlier than the check-in to a zero-length stay (charge 0.00, space released) instead of failing with 500.
 - **Injected `Clock`.** The check-in and check-out interactors take a `java.time.Clock` (system UTC in `ApplicationConfig`), so time is deterministic in tests.
-- **409 does not say why** the check-in was refused, because the domain does not yet tell "full" apart from "already parked".
+- **A refused check-in says why.** `CarPark.checkIn` returns a `CheckInResult` (parked, or refused as full / already parked); the status stays 409 and the reason is in `detail`.

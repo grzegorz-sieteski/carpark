@@ -3,6 +3,7 @@ package com.gs5.carpark.adapter;
 import com.gs5.carpark.domain.*;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -44,11 +45,12 @@ class ParkingResourceTest {
         final var timeIn = Instant.parse("2026-11-22T12:00:00Z");
         final var useCaseResponse = new ParkingCheckInUseCase.ParkingCheckResponse(
                 new RegistrationNumber("LON 11111"),
-                timeIn
+                timeIn,
+                new TicketId("T-1")
         );
 
         when(parkingCheckInUseCase.execute(any(Vehicle.class)))
-                .thenReturn(Optional.of(useCaseResponse));
+                .thenReturn(new ParkingCheckInUseCase.Outcome.Parked(useCaseResponse));
 
         final var requestJson = """
                 {
@@ -63,28 +65,24 @@ class ParkingResourceTest {
                         .content(requestJson))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.vehicleReg").value("LON 11111"))
-                .andExpect(jsonPath("$.timeIn").value("2026-11-22T12:00:00Z"));
+                .andExpect(jsonPath("$.timeIn").value("2026-11-22T12:00:00Z"))
+                .andExpect(jsonPath("$.ticketId").value("T-1"));
     }
 
-    @Test
-    void shouldReturn409WhenNoAvailableParkingSpaces() throws Exception {
-        // given
+    @ParameterizedTest
+    @CsvSource({
+            "CAR_PARK_FULL, Car park is full",
+            "ALREADY_PARKED, Vehicle is already parked"
+    })
+    void shouldReturn409WithReasonWhenCheckInIsRefused(CheckInRefusal reason, String detail) throws Exception {
         when(parkingCheckInUseCase.execute(any(Vehicle.class)))
-                .thenReturn(Optional.empty());
+                .thenReturn(new ParkingCheckInUseCase.Outcome.Refused(reason));
 
-        final var requestJson = """
-                {
-                    "vehicleReg": "LON 11111",
-                    "vehicleType": 1
-                }
-                """;
-
-        // when & then
         mockMvc.perform(post("/parking")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(requestJson))
+                        .content(checkInRequest("LON 11111", 1)))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.detail").value("No free space or vehicle already parked"));
+                .andExpect(jsonPath("$.detail").value(detail));
     }
 
     @Test
@@ -100,12 +98,13 @@ class ParkingResourceTest {
         );
         final var useCaseResponse = new ParkingCheckOutUseCase.ParkingCheckOutResponse(bill);
 
-        when(parkingCheckOutUseCase.execute(any(RegistrationNumber.class)))
+        when(parkingCheckOutUseCase.execute(any(RegistrationNumber.class), any(TicketId.class)))
                 .thenReturn(Optional.of(useCaseResponse));
 
         final var requestJson = """
             {
-                "vehicleReg": "LON 11111"
+                "vehicleReg": "LON 11111",
+                "ticketId": "T-1"
             }
             """;
 
@@ -123,12 +122,13 @@ class ParkingResourceTest {
     @Test
     void shouldReturn404WhenNoActiveParkingSessionFound() throws Exception {
         // given
-        when(parkingCheckOutUseCase.execute(any(RegistrationNumber.class)))
+        when(parkingCheckOutUseCase.execute(any(RegistrationNumber.class), any(TicketId.class)))
                 .thenReturn(Optional.empty());
 
         final var requestJson = """
             {
-                "vehicleReg": "LON 99999"
+                "vehicleReg": "LON 99999",
+                "ticketId": "T-1"
             }
             """;
 
@@ -137,7 +137,7 @@ class ParkingResourceTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(requestJson))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.detail").value("No active parking session found for this vehicle"));
+                .andExpect(jsonPath("$.detail").value("No active parking session found for this vehicle and ticket"));
     }
 
     @Test
@@ -182,9 +182,10 @@ class ParkingResourceTest {
     void shouldAcceptEveryValidVehicleType(int vehicleType) throws Exception {
         final var useCaseResponse = new ParkingCheckInUseCase.ParkingCheckResponse(
                 new RegistrationNumber("LON 11111"),
-                Instant.parse("2026-11-22T12:00:00Z")
+                Instant.parse("2026-11-22T12:00:00Z"),
+                new TicketId("T-1")
         );
-        when(parkingCheckInUseCase.execute(any(Vehicle.class))).thenReturn(Optional.of(useCaseResponse));
+        when(parkingCheckInUseCase.execute(any(Vehicle.class))).thenReturn(new ParkingCheckInUseCase.Outcome.Parked(useCaseResponse));
 
         mockMvc.perform(post("/parking")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -198,9 +199,22 @@ class ParkingResourceTest {
     void shouldReturn400WhenCheckOutRegistrationIsBlank(String registration) throws Exception {
         mockMvc.perform(post("/parking/bill")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(checkOutRequest(registration)))
+                        .content(checkOutRequest(registration, "T-1")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.detail").value("vehicleReg is required"));
+
+        verifyNoInteractions(parkingCheckOutUseCase);
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = "   ")
+    void shouldReturn400WhenCheckOutTicketIsBlank(String ticketId) throws Exception {
+        mockMvc.perform(post("/parking/bill")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(checkOutRequest("LON 11111", ticketId)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("ticketId is required"));
 
         verifyNoInteractions(parkingCheckOutUseCase);
     }
@@ -221,10 +235,10 @@ class ParkingResourceTest {
                 """.formatted(jsonValue(registration), vehicleType);
     }
 
-    private static String checkOutRequest(String registration) {
+    private static String checkOutRequest(String registration, String ticketId) {
         return """
-                {"vehicleReg": %s}
-                """.formatted(jsonValue(registration));
+                {"vehicleReg": %s, "ticketId": %s}
+                """.formatted(jsonValue(registration), jsonValue(ticketId));
     }
 
     private static String jsonValue(String value) {
