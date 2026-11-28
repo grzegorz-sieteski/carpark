@@ -38,16 +38,17 @@ public final class CarPark {
         }
     }
 
-    public Optional<Ticket> checkIn(Vehicle vehicle, Instant startTime) {
+    public CheckInResult checkIn(Vehicle vehicle, Instant startTime) {
         Objects.requireNonNull(vehicle, "Vehicle must not be null");
         Objects.requireNonNull(startTime, "Start time must not be null");
         lock.lock();
         try {
             if (activeSessions.containsKey(vehicle.registrationNumber())) {
-                return Optional.empty();
+                return new CheckInResult.Refused(CheckInRefusal.ALREADY_PARKED);
             }
             return spaces.allocate()
-                    .map(space -> startSession(vehicle, space, startTime));
+                    .<CheckInResult>map(space -> new CheckInResult.Parked(startSession(vehicle, space, startTime)))
+                    .orElseGet(() -> new CheckInResult.Refused(CheckInRefusal.CAR_PARK_FULL));
         } finally {
             lock.unlock();
         }

@@ -41,9 +41,11 @@ public final class ParkingResource {
 
     @PostMapping("/parking")
     public ResponseEntity<?> parking(@Valid @RequestBody ParkingRequest request) {
-        return parkingCheckInUseCase.execute(request.toDomain())
-                .<ResponseEntity<?>>map(domain -> ResponseEntity.ok(fromDomain(domain)))
-                .orElseGet(() -> problem(HttpStatus.CONFLICT, "No free space or vehicle already parked"));
+        return switch (parkingCheckInUseCase.execute(request.toDomain())) {
+            case ParkingCheckInUseCase.Outcome.Parked parked -> ResponseEntity.ok(fromDomain(parked.response()));
+            case ParkingCheckInUseCase.Outcome.Refused refused ->
+                    problem(HttpStatus.CONFLICT, refusalDetail(refused.reason()));
+        };
     }
 
     public record ParkingRequest(
@@ -82,6 +84,13 @@ public final class ParkingResource {
                     bill.timeIn(),
                     bill.timeOut());
         }
+    }
+
+    private static String refusalDetail(CheckInRefusal reason) {
+        return switch (reason) {
+            case CAR_PARK_FULL -> "Car park is full";
+            case ALREADY_PARKED -> "Vehicle is already parked";
+        };
     }
 
     private static ResponseEntity<ProblemDetail> problem(HttpStatus status, String detail) {

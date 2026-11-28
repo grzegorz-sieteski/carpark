@@ -1,10 +1,15 @@
 package com.gs5.carpark.domain;
 
 import java.time.Instant;
-import java.util.Optional;
 
 public interface ParkingCheckInUseCase {
-    Optional<ParkingCheckResponse> execute(Vehicle domain);
+    Outcome execute(Vehicle domain);
 
-     record ParkingCheckResponse(RegistrationNumber vehicleReg, Instant timeIn){}
+    record ParkingCheckResponse(RegistrationNumber vehicleReg, Instant timeIn) {}
+
+    sealed interface Outcome {
+        record Parked(ParkingCheckResponse response) implements Outcome {}
+
+        record Refused(CheckInRefusal reason) implements Outcome {}
+    }
 }

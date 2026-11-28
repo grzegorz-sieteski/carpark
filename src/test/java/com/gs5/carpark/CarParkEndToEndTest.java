@@ -30,9 +30,13 @@ class CarParkEndToEndTest {
         mockMvc.perform(checkIn("  lon   11111 "))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.vehicleReg").value("LON 11111"));
-        mockMvc.perform(checkIn("LON 11111")).andExpect(status().isConflict());
+        mockMvc.perform(checkIn("LON 11111"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("Vehicle is already parked"));
         mockMvc.perform(checkIn("LON 22222")).andExpect(status().isOk());
-        mockMvc.perform(checkIn("LON 33333")).andExpect(status().isConflict());
+        mockMvc.perform(checkIn("LON 33333"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("Car park is full"));
 
         mockMvc.perform(get("/parking"))
                 .andExpect(jsonPath("$.availableSpaces").value(0))

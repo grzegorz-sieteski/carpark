@@ -28,7 +28,20 @@ class ParkingInteractorsTest {
 
         final var response = checkIn.execute(Vehicle.small(REGISTRATION));
 
-        assertThat(response).map(ParkingCheckInUseCase.ParkingCheckResponse::timeIn).contains(NOW);
+        assertThat(response).isEqualTo(new ParkingCheckInUseCase.Outcome.Parked(
+                new ParkingCheckInUseCase.ParkingCheckResponse(REGISTRATION, NOW)));
+    }
+
+    @Test
+    void shouldExplainWhyCheckInWasRefused() {
+        final var checkIn = new ParkingCheckInInteractor(carPark, at(NOW));
+        checkIn.execute(Vehicle.small(REGISTRATION));
+
+        assertThat(checkIn.execute(Vehicle.small(REGISTRATION)))
+                .isEqualTo(new ParkingCheckInUseCase.Outcome.Refused(CheckInRefusal.ALREADY_PARKED));
+        checkIn.execute(Vehicle.small(new RegistrationNumber("LON 22222")));
+        assertThat(checkIn.execute(Vehicle.small(new RegistrationNumber("LON 33333"))))
+                .isEqualTo(new ParkingCheckInUseCase.Outcome.Refused(CheckInRefusal.CAR_PARK_FULL));
     }
 
     @Test

@@ -22,7 +22,7 @@ class AllocatingVehicleTest {
     void shouldAllocateVehicleWhenParkGotAnAvailableSpace() {
         final var ticket = carPark.checkIn(Vehicle.large(REGISTRATION), ARRIVAL);
 
-        assertThat(ticket).map(Ticket::registrationNumber).contains(REGISTRATION);
+        assertThat(ticket).isEqualTo(new CheckInResult.Parked(new Ticket(new Space(1), REGISTRATION, ARRIVAL)));
     }
 
     @Test
@@ -30,9 +30,9 @@ class AllocatingVehicleTest {
         carPark.checkIn(Vehicle.small(new RegistrationNumber("LON 11111")), ARRIVAL);
         carPark.checkIn(Vehicle.small(new RegistrationNumber("LON 22222")), ARRIVAL);
 
-        final var ticket = carPark.checkIn(Vehicle.small(REGISTRATION), ARRIVAL);
+        final var result = carPark.checkIn(Vehicle.small(REGISTRATION), ARRIVAL);
 
-        assertThat(ticket).isEmpty();
+        assertThat(result).isEqualTo(new CheckInResult.Refused(CheckInRefusal.CAR_PARK_FULL));
         assertThat(carPark.occupancy()).isEqualTo(new Occupancy(0, 2));
     }
 
@@ -41,8 +41,8 @@ class AllocatingVehicleTest {
         final var first = carPark.checkIn(Vehicle.large(REGISTRATION), ARRIVAL);
         final var second = carPark.checkIn(Vehicle.medium(REGISTRATION), ARRIVAL);
 
-        assertThat(first).isPresent();
-        assertThat(second).isEmpty();
+        assertThat(first).isInstanceOf(CheckInResult.Parked.class);
+        assertThat(second).isEqualTo(new CheckInResult.Refused(CheckInRefusal.ALREADY_PARKED));
         assertThat(carPark.occupancy()).isEqualTo(new Occupancy(1, 1));
     }
 
@@ -95,7 +95,7 @@ class AllocatingVehicleTest {
 
         final var ticket = carPark.checkIn(Vehicle.small(new RegistrationNumber("lon  11111")), ARRIVAL);
 
-        assertThat(ticket).isEmpty();
+        assertThat(ticket).isEqualTo(new CheckInResult.Refused(CheckInRefusal.ALREADY_PARKED));
         assertThat(carPark.occupancy()).isEqualTo(new Occupancy(1, 1));
     }
 
@@ -108,7 +108,7 @@ class AllocatingVehicleTest {
 
         final var ticket = carPark.checkIn(Vehicle.small(REGISTRATION), ARRIVAL.plusSeconds(61));
 
-        assertThat(ticket).isPresent();
+        assertThat(ticket).isInstanceOf(CheckInResult.Parked.class);
         assertThat(carPark.occupancy()).isEqualTo(new Occupancy(0, 2));
     }
 

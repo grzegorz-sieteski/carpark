@@ -3,6 +3,7 @@ package com.gs5.carpark.adapter;
 import com.gs5.carpark.domain.*;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -48,7 +49,7 @@ class ParkingResourceTest {
         );
 
         when(parkingCheckInUseCase.execute(any(Vehicle.class)))
-                .thenReturn(Optional.of(useCaseResponse));
+                .thenReturn(new ParkingCheckInUseCase.Outcome.Parked(useCaseResponse));
 
         final var requestJson = """
                 {
@@ -66,25 +67,20 @@ class ParkingResourceTest {
                 .andExpect(jsonPath("$.timeIn").value("2026-11-22T12:00:00Z"));
     }
 
-    @Test
-    void shouldReturn409WhenNoAvailableParkingSpaces() throws Exception {
-        // given
+    @ParameterizedTest
+    @CsvSource({
+            "CAR_PARK_FULL, Car park is full",
+            "ALREADY_PARKED, Vehicle is already parked"
+    })
+    void shouldReturn409WithReasonWhenCheckInIsRefused(CheckInRefusal reason, String detail) throws Exception {
         when(parkingCheckInUseCase.execute(any(Vehicle.class)))
-                .thenReturn(Optional.empty());
+                .thenReturn(new ParkingCheckInUseCase.Outcome.Refused(reason));
 
-        final var requestJson = """
-                {
-                    "vehicleReg": "LON 11111",
-                    "vehicleType": 1
-                }
-                """;
-
-        // when & then
         mockMvc.perform(post("/parking")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(requestJson))
+                        .content(checkInRequest("LON 11111", 1)))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.detail").value("No free space or vehicle already parked"));
+                .andExpect(jsonPath("$.detail").value(detail));
     }
 
     @Test
@@ -184,7 +180,7 @@ class ParkingResourceTest {
                 new RegistrationNumber("LON 11111"),
                 Instant.parse("2026-11-22T12:00:00Z")
         );
-        when(parkingCheckInUseCase.execute(any(Vehicle.class))).thenReturn(Optional.of(useCaseResponse));
+        when(parkingCheckInUseCase.execute(any(Vehicle.class))).thenReturn(new ParkingCheckInUseCase.Outcome.Parked(useCaseResponse));
 
         mockMvc.perform(post("/parking")
                         .contentType(MediaType.APPLICATION_JSON)
